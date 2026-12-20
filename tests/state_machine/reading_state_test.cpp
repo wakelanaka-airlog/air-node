@@ -41,6 +41,16 @@ namespace
             return true;
         }
 
+        bool setSensorAltitude(uint16_t) override
+        {
+            return true;
+        }
+
+        bool performForcedRecalibration(uint16_t, int16_t&) override
+        {
+            return false;
+        }
+
         int readMeasurementCount = 0;
         bool readMeasurementResult = true;
         Measurement measurementToReturn{};
@@ -73,7 +83,8 @@ TEST(ReadingStateTest, ProcessReadsMeasurement)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     node.process();
 
@@ -88,7 +99,8 @@ TEST(ReadingStateTest, ProcessStoresMeasurementOnSuccess)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.measurementToReturn = Measurement{0, 404, 25.0f, 50.0f};
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     node.process();
 
@@ -107,7 +119,8 @@ TEST(ReadingStateTest, ProcessStampsMeasurementWithCurrentTime)
     clock.currentTime = 1738156800000ULL;
 
     sensor.measurementToReturn = Measurement{999, 404, 25.0f, 50.0f};
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     node.process();
 
@@ -122,7 +135,8 @@ TEST(ReadingStateTest, ProcessTransitionsToErrorOnReadFailure)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.readMeasurementResult = false;
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     node.process();
 
@@ -136,7 +150,8 @@ TEST(ReadingStateTest, EnterLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     ReadingState::getInstance().enter(node);
 
@@ -151,7 +166,8 @@ TEST(ReadingStateTest, ExitLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     ReadingState::getInstance().exit(node);
 
@@ -167,7 +183,8 @@ TEST(ReadingStateTest, ProcessLogsMeasurementInfo)
     FakeLogger logger;
     NullMeasurementStore store;
     sensor.measurementToReturn = Measurement{1738156800000ULL, 404, 25.0f, 50.0f};
-    Node node(sensor, publisher, clock, logger, store, ReadingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ReadingState::getInstance());
 
     ReadingState::getInstance().process(node);
 

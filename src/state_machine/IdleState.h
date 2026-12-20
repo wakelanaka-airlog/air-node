@@ -16,4 +16,5 @@ public:
 
 private:
     IdleState() = default;
+    static bool startRequestedCalibration(Node& node);
 };

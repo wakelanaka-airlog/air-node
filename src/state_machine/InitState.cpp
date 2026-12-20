@@ -19,6 +19,7 @@ void InitState::process(Node& node)
 {
     node.getSensor().stopPeriodicMeasurement();
     node.getSensor().setTemperatureOffset(node.getTemperatureOffsetCelsius());
+    node.getSensor().setSensorAltitude(node.getSensorAltitudeMeters());
 
     if (node.getSensor().startPeriodicMeasurement())
     {

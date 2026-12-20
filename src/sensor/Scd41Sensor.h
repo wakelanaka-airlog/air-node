@@ -18,6 +18,8 @@ public:
     bool isDataReady() override;
     bool readMeasurement(Measurement& measurement) override;
     bool setTemperatureOffset(float offsetCelsius) override;
+    bool setSensorAltitude(uint16_t altitudeMeters) override;
+    bool performForcedRecalibration(uint16_t targetCo2Ppm, int16_t& correctionPpm) override;
 
 private:
     static uint8_t computeCrc8(const uint8_t* data, uint16_t count);

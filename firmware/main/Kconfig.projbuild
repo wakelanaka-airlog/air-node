@@ -39,6 +39,18 @@ menu "wakelanaka-airlog Node Configuration"
             degC with the factory default of 400 (4.00 degC) applied, the
             corrected value is 400 - (2600 - 2200) = 0.
 
+    config NODE_SENSOR_ALTITUDE_METERS
+        int "Altitude this node is installed at, in metres above sea level"
+        range 0 65535
+        default 0
+        help
+            Lets the SCD41 compensate its CO2 reading for ambient pressure
+            (SCD41 datasheet section 3.6.3). The sensor's factory default
+            is 0 m (sea level); leaving it there makes every node at a
+            higher altitude read CO2 off by the pressure difference. Sent
+            to the sensor on every (re)start together with the temperature
+            offset, so it never needs persist_settings (EEPROM wear).
+
     config SNTP_SERVER
         string "SNTP server for time sync"
         default "ntp.metas.ch"

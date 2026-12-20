@@ -82,7 +82,8 @@ TEST(NodeTest, CanBeInstantiated)
     NullLogger logger;
     NullMeasurementStore store;
     StubState state;
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
     SUCCEED();
 }
 
@@ -95,7 +96,9 @@ TEST(NodeTest, ConstructorSetsInitialState)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
 
     EXPECT_EQ(node.getState(), &state);
 }
@@ -109,7 +112,9 @@ TEST(NodeTest, ConstructorSetsSensor)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
 
     EXPECT_EQ(&node.getSensor(), &sensor);
 }
@@ -123,7 +128,9 @@ TEST(NodeTest, ConstructorSetsPublisher)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
 
     EXPECT_EQ(&node.getPublisher(), &publisher);
 }
@@ -137,7 +144,9 @@ TEST(NodeTest, ConstructorSetsClock)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
 
     EXPECT_EQ(&node.getClock(), &clock);
 }
@@ -151,7 +160,9 @@ TEST(NodeTest, ConstructorSetsMeasurementStore)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
 
     EXPECT_EQ(&node.getMeasurementStore(), &store);
 }
@@ -165,7 +176,9 @@ TEST(NodeTest, ConstructorDefaultsTemperatureOffsetToScd41FactoryDefault)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
 
     EXPECT_FLOAT_EQ(node.getTemperatureOffsetCelsius(), 4.f);
 }
@@ -179,7 +192,9 @@ TEST(NodeTest, ConstructorSetsTemperatureOffsetWhenProvided)
     NullMeasurementStore store;
     StubState state;
 
-    Node node(sensor, publisher, clock, logger, store, state, 0.f);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state, 0.f);
 
     EXPECT_FLOAT_EQ(node.getTemperatureOffsetCelsius(), 0.f);
 }
@@ -193,7 +208,9 @@ TEST(NodeTest, ProcessDelegatesToCurrentState)
     NullMeasurementStore store;
     TrackingState state;
 
-    Node node(sensor, publisher, clock, logger, store, state);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
     node.process();
 
     EXPECT_EQ(state.processCount, 1);
@@ -208,7 +225,8 @@ TEST(NodeTest, TransitionToChangesCurrentState)
     NullLogger logger;
     NullMeasurementStore store;
     StubState initialState;
-    Node node(sensor, publisher, clock, logger, store, initialState);
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, initialState);
 
     StubState newState;
     node.transitionTo(newState);
@@ -228,7 +246,9 @@ TEST(NodeTest, TransitionToCallsExitThenEnter)
     TrackingState oldState(&log);
     TrackingState newState(&log);
 
-    Node node(sensor, publisher, clock, logger, store, oldState);
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, oldState);
     node.transitionTo(newState);
 
     EXPECT_EQ(oldState.exitCount, 1);
@@ -239,4 +259,34 @@ TEST(NodeTest, TransitionToCallsExitThenEnter)
     ASSERT_EQ(log.size(), 2u);
     EXPECT_EQ(log[0], "exit");
     EXPECT_EQ(log[1], "enter");
+}
+
+TEST(NodeTest, ConstructorSetsCommandSource)
+{
+    StubState state;
+    NullSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    NullLogger logger;
+    NullMeasurementStore store;
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
+
+    EXPECT_EQ(&node.getCommandSource(), &commandSource);
+}
+
+TEST(NodeTest, StoresCalibrationRequest)
+{
+    StubState state;
+    NullSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    NullLogger logger;
+    NullMeasurementStore store;
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, state);
+
+    node.setCalibrationRequest(CalibrationRequest{510});
+
+    EXPECT_EQ(node.getCalibrationRequest().targetCo2Ppm, 510);
 }

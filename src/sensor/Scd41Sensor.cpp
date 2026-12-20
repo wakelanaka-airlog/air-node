@@ -77,6 +77,52 @@ bool Scd41Sensor::setTemperatureOffset(float offsetCelsius)
     return result;
 }
 
+bool Scd41Sensor::setSensorAltitude(uint16_t altitudeMeters)
+{
+    const uint8_t data[] = {static_cast<uint8_t>(altitudeMeters >> 8), static_cast<uint8_t>(altitudeMeters & 0xFF)};
+    const uint8_t command[] = {0x24, 0x27, data[0], data[1], computeCrc8(data, sizeof(data))};
+    const bool result = bus_.write(i2cAddress, command, sizeof(command));
+
+    delay_.delayMs(1);
+    return result;
+}
+
+bool Scd41Sensor::performForcedRecalibration(uint16_t targetCo2Ppm, int16_t& correctionPpm)
+{
+    constexpr uint32_t kCommandExecutionTimeMs = 400;
+    constexpr uint16_t kFailedRecalibration = 0xFFFF;
+    constexpr int32_t kCorrectionOffset = 0x8000;
+
+    const uint8_t data[] = {static_cast<uint8_t>(targetCo2Ppm >> 8), static_cast<uint8_t>(targetCo2Ppm & 0xFF)};
+    const uint8_t command[] = {0x36, 0x2f, data[0], data[1], computeCrc8(data, sizeof(data))};
+    if (!bus_.write(i2cAddress, command, sizeof(command)))
+    {
+        return false;
+    }
+
+    delay_.delayMs(kCommandExecutionTimeMs);
+    uint8_t response[3];
+    if (!bus_.read(i2cAddress, response, sizeof(response)))
+    {
+        return false;
+    }
+
+    const uint8_t responseData[] = {response[0], response[1]};
+    if (computeCrc8(responseData, sizeof(responseData)) != response[2])
+    {
+        return false;
+    }
+
+    const uint16_t word = static_cast<uint16_t>(response[0] << 8 | response[1]);
+    if (word == kFailedRecalibration)
+    {
+        return false;
+    }
+
+    correctionPpm = static_cast<int16_t>(static_cast<int32_t>(word) - kCorrectionOffset);
+    return true;
+}
+
 // Copied from SCD41 datasheet
 uint8_t Scd41Sensor::computeCrc8(const uint8_t* data, uint16_t count)
 {

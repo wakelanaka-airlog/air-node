@@ -46,6 +46,19 @@ namespace
             return setTemperatureOffsetResult;
         }
 
+        bool setSensorAltitude(uint16_t altitudeMeters) override
+        {
+            ++setSensorAltitudeCount;
+            lastSensorAltitudeMeters = altitudeMeters;
+            callOrder.push_back("setSensorAltitude");
+            return setSensorAltitudeResult;
+        }
+
+        bool performForcedRecalibration(uint16_t, int16_t&) override
+        {
+            return false;
+        }
+
         int startPeriodicMeasurementCount = 0;
         bool startPeriodicMeasurementResult = true;
         int stopPeriodicMeasurementCount = 0;
@@ -53,6 +66,9 @@ namespace
         int setTemperatureOffsetCount = 0;
         bool setTemperatureOffsetResult = true;
         float lastTemperatureOffsetCelsius = 0.f;
+        int setSensorAltitudeCount = 0;
+        bool setSensorAltitudeResult = true;
+        uint16_t lastSensorAltitudeMeters = 0;
         std::vector<std::string> callOrder;
     };
 
@@ -81,7 +97,8 @@ TEST(InitStateTest, ProcessStartsPeriodicMeasurement)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
@@ -95,7 +112,8 @@ TEST(InitStateTest, ProcessStopsPeriodicMeasurement)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
@@ -109,13 +127,14 @@ TEST(InitStateTest, ProcessStopsBeforeStarting)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
-    ASSERT_EQ(sensor.callOrder.size(), 3u);
-    EXPECT_EQ(sensor.callOrder[0], "stop");
-    EXPECT_EQ(sensor.callOrder[2], "start");
+    ASSERT_EQ(sensor.callOrder.size(), 4u);
+    EXPECT_EQ(sensor.callOrder.front(), "stop");
+    EXPECT_EQ(sensor.callOrder.back(), "start");
 }
 
 TEST(InitStateTest, ProcessSetsTemperatureOffset)
@@ -125,7 +144,8 @@ TEST(InitStateTest, ProcessSetsTemperatureOffset)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance(), 1.5f);
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance(), 1.5f);
 
     node.process();
 
@@ -140,14 +160,50 @@ TEST(InitStateTest, ProcessSetsTemperatureOffsetAfterStopAndBeforeStart)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
-    ASSERT_EQ(sensor.callOrder.size(), 3u);
+    ASSERT_EQ(sensor.callOrder.size(), 4u);
     EXPECT_EQ(sensor.callOrder[0], "stop");
     EXPECT_EQ(sensor.callOrder[1], "setTemperatureOffset");
-    EXPECT_EQ(sensor.callOrder[2], "start");
+    EXPECT_EQ(sensor.callOrder.back(), "start");
+}
+
+TEST(InitStateTest, ProcessSetsSensorAltitude)
+{
+    FakeSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    NullLogger logger;
+    NullMeasurementStore store;
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance(), 4.f, 414);
+
+    node.process();
+
+    EXPECT_EQ(sensor.setSensorAltitudeCount, 1);
+    EXPECT_EQ(sensor.lastSensorAltitudeMeters, 414);
+}
+
+TEST(InitStateTest, ProcessSetsSensorAltitudeAfterStopAndBeforeStart)
+{
+    // The SCD41 only accepts settings in idle mode (datasheet section 3.6).
+    FakeSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    NullLogger logger;
+    NullMeasurementStore store;
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
+
+    node.process();
+
+    ASSERT_EQ(sensor.callOrder.size(), 4u);
+    EXPECT_EQ(sensor.callOrder[0], "stop");
+    EXPECT_EQ(sensor.callOrder[2], "setSensorAltitude");
+    EXPECT_EQ(sensor.callOrder[3], "start");
 }
 
 TEST(InitStateTest, ProcessTransitionsToIdleOnSuccess)
@@ -158,7 +214,8 @@ TEST(InitStateTest, ProcessTransitionsToIdleOnSuccess)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.startPeriodicMeasurementResult = true;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
@@ -174,7 +231,8 @@ TEST(InitStateTest, ProcessSeedsLastRestartTimeOnSuccess)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.startPeriodicMeasurementResult = true;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
@@ -190,7 +248,8 @@ TEST(InitStateTest, ProcessDoesNotSeedLastRestartTimeOnFailure)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.startPeriodicMeasurementResult = false;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
     node.setLastRestartTime(123);
 
     node.process();
@@ -206,7 +265,8 @@ TEST(InitStateTest, ProcessTransitionsToErrorOnFailure)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.startPeriodicMeasurementResult = false;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     node.process();
 
@@ -220,7 +280,8 @@ TEST(InitStateTest, EnterLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     InitState::getInstance().enter(node);
 
@@ -235,7 +296,8 @@ TEST(InitStateTest, ExitLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, InitState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, InitState::getInstance());
 
     InitState::getInstance().exit(node);
 

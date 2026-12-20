@@ -7,6 +7,7 @@
 // their own tailored fake locally instead of using these.
 
 #include "Clock.h"
+#include "CommandSource.h"
 #include "Logger.h"
 #include "Measurement.h"
 #include "MeasurementStore.h"
@@ -40,6 +41,11 @@ namespace
         {
             return true;
         }
+
+        bool publishCalibrationResult(const CalibrationResult&) override
+        {
+            return true;
+        }
     };
 
     class NullSensor : public Sensor
@@ -69,6 +75,16 @@ namespace
         {
             return true;
         }
+
+        bool setSensorAltitude(uint16_t) override
+        {
+            return true;
+        }
+
+        bool performForcedRecalibration(uint16_t, int16_t&) override
+        {
+            return false;
+        }
     };
 
     class NullMeasurementStore : public MeasurementStore
@@ -95,6 +111,15 @@ namespace
 
         void popOldest() override
         {
+        }
+    };
+
+    class NullCommandSource : public CommandSource
+    {
+    public:
+        std::optional<CalibrationRequest> takeCalibrationRequest() override
+        {
+            return std::nullopt;
         }
     };
 

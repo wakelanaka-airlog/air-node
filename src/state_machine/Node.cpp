@@ -1,12 +1,14 @@
 #include "Node.h"
 
 Node::Node(Sensor& sensor, Publisher& publisher, Clock& clock, Logger& logger, MeasurementStore& store,
-           NodeState& initialState, float temperatureOffsetCelsius) : sensor_{sensor},
+           CommandSource& commandSource, NodeState& initialState, float temperatureOffsetCelsius, uint16_t sensorAltitudeMeters) : sensor_{sensor},
                                       publisher_{publisher},
                                       clock_{clock}, logger_{logger},
                                       state_{&initialState},
                                       store_{store},
-                                      temperatureOffsetCelsius_{temperatureOffsetCelsius}
+                                      commandSource_{commandSource},
+                                      temperatureOffsetCelsius_{temperatureOffsetCelsius},
+                                      sensorAltitudeMeters_{sensorAltitudeMeters}
 {
 }
 
@@ -75,4 +77,24 @@ uint64_t Node::getLastRestartTime() const
 float Node::getTemperatureOffsetCelsius() const
 {
     return temperatureOffsetCelsius_;
+}
+
+uint16_t Node::getSensorAltitudeMeters() const
+{
+    return sensorAltitudeMeters_;
+}
+
+CommandSource& Node::getCommandSource() const
+{
+    return commandSource_;
+}
+
+void Node::setCalibrationRequest(const CalibrationRequest& request)
+{
+    calibrationRequest_ = request;
+}
+
+const CalibrationRequest& Node::getCalibrationRequest() const
+{
+    return calibrationRequest_;
 }

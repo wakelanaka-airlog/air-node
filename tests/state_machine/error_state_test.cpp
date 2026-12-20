@@ -38,7 +38,8 @@ TEST(ErrorStateTest, ProcessTransitionsToInit)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ErrorState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ErrorState::getInstance());
 
     node.process();
 
@@ -52,7 +53,8 @@ TEST(ErrorStateTest, ProcessLogsAnError)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ErrorState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ErrorState::getInstance());
 
     node.process();
 
@@ -67,7 +69,8 @@ TEST(ErrorStateTest, EnterLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ErrorState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ErrorState::getInstance());
 
     ErrorState::getInstance().enter(node);
 
@@ -82,7 +85,8 @@ TEST(ErrorStateTest, ExitLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, ErrorState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, ErrorState::getInstance());
 
     ErrorState::getInstance().exit(node);
 

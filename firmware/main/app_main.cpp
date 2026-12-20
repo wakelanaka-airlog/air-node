@@ -73,15 +73,15 @@ extern "C" [[noreturn]] void app_main()
 
     static MqttPublisher publisher{
         CONFIG_MQTT_BROKER_URI, CONFIG_MQTT_USERNAME, CONFIG_MQTT_PASSWORD,
-        CONFIG_NODE_ROOM
+        CONFIG_NODE_ROOM, filteringLogger
     };
 
     static InMemoryMeasurementStore measurementStore{kMeasurementStoreCapacity};
 
     constexpr float temperatureOffsetCelsius = CONFIG_NODE_TEMPERATURE_OFFSET_CENTIDEGREES_C / 100.f;
     static Node node{
-        scd41Sensor, publisher, clock, filteringLogger, measurementStore, InitState::getInstance(),
-        temperatureOffsetCelsius
+        scd41Sensor, publisher, clock, filteringLogger, measurementStore, publisher, InitState::getInstance(),
+        temperatureOffsetCelsius, CONFIG_NODE_SENSOR_ALTITUDE_METERS
     };
 
     while (true)

@@ -7,8 +7,10 @@ readings over MQTT.
 
 - `src/` — hardware-agnostic logic, platform-independent C++, grouped by
   role: `state_machine/` (the GoF-State-pattern node logic), `interfaces/`
-  (hardware-agnostic ports: `Sensor`, `Publisher`, `Clock`, `Logger`,
-  `I2cBus`, `Delay`, `Measurement`), `sensor/` (the SCD41 driver), `logging/`
+  (hardware-agnostic ports: `Sensor`, `Publisher`, `CommandSource`, `Clock`,
+  `Logger`, `I2cBus`, `Delay`, `Measurement`, `CalibrationRequest`,
+  `CalibrationResult`), `sensor/` (the SCD41 driver), `mqtt/` (topic names
+  and payload formatting/parsing), `logging/`
   (the `FilteringLogger`, see Development mode below). Code under
   `src/platform/esp32/` may use ESP-IDF headers and is excluded from the
   host build below.
@@ -52,6 +54,21 @@ sample rate).
 The node reads/stores/publishes **every reading the SCD41 produces** - there
 is no reporting-interval throttle in the firmware.
 
+Before (re)starting periodic measurement, `InitState` applies two
+per-node compensation settings to the SCD41 (which only accepts settings in
+idle mode, datasheet section 3.6):
+
+- **Temperature offset** (`NODE_TEMPERATURE_OFFSET_CENTIDEGREES_C`) -
+  corrects for the enclosure's self-heating. The SCD41 derives relative
+  humidity from its own temperature reading, so this also corrects
+  humidity; there is no separate humidity calibration.
+- **Sensor altitude** (`NODE_SENSOR_ALTITUDE_METERS`) - lets the SCD41
+  compensate its CO2 reading for ambient pressure. The sensor defaults to
+  0 m (sea level); our apartment is at 414 m.
+
+Both are sent on every (re)start rather than stored with `persist_settings`,
+so the sensor's EEPROM (rated for ~2000 writes) is never written.
+
 Every time `InitState` runs (at boot, or after any
 `Error`-triggered restart), it stops and restarts periodic measurement, which
 resets the SCD41's internal signal compensation - readings taken immediately
@@ -62,6 +79,45 @@ timestamp (`Node::getLastRestartTime()`/`setLastRestartTime()`) on a
 successful restart, and `IdleState` withholds the first post-restart reading
 until `kSensorSettlingDelayMs` (10 minutes, `IdleState.cpp`) has passed -
 after that, every ready reading is taken and published immediately.
+
+## CO2 forced recalibration (FRC)
+
+The SCD41's automatic self-calibration (ASC, on by default) handles
+long-term drift as long as each room gets fresh air about once a week.
+Forced recalibration (datasheet section 3.7.1) is for the drift ASC can't
+fix quickly - mainly after assembly/soldering/shipping stress. Run it once
+per node after building it, and again only if readings look off; every
+FRC overrides what ASC has learned so far.
+
+How to: put the node in fresh air (open window/outside) for at least
+3-5 minutes, then publish the target concentration to the node's command
+topic (the dashboard will do this from a long-press on a room tile):
+
+```sh
+mosquitto_pub -h <broker> -u <user> -P <password> -q 1 \
+  -t wakelanaka-airlog/air-node/bedroom/command/calibrate -m 425
+```
+
+- **Payload**: plain decimal target in ppm, 400-5000 (the SCD41's
+  specified range). An empty payload means
+  `kDefaultCalibrationTargetCo2Ppm` (425 ppm, outdoor air). Anything else
+  is rejected and logged.
+- **Never publish the command retained** - the broker would re-deliver it
+  on every reconnect and recalibrate the node wherever it happens to be.
+  The node uses a clean session, so a command sent while it is offline is
+  dropped rather than run later.
+- `IdleState` only takes the request once the sensor has been measuring for
+  >= 3 minutes since its last restart (a datasheet precondition for FRC);
+  until then it stays pending. `CalibratingState` then stops measurement,
+  runs the FRC, and always restarts via `InitState` - so the usual 10-minute
+  settling window follows.
+- **Result**: published retained to
+  `wakelanaka-airlog/air-node/<room>/calibration` as
+  `{"timestamp":...,"targetCo2Ppm":425,"success":true,"correctionPpm":-50}`
+  (`"correctionPpm":null` on failure), so the dashboard can show each
+  node's last calibration.
+- The broker ACL must let `air-nodes` read and `dashboard` write
+  `wakelanaka-airlog/air-node/+/command/#`.
 
 If a publish fails (MQTT/WiFi outage), `SendingState` queues the reading in
 `InMemoryMeasurementStore` - a RAM-only ring buffer - and drains it on a

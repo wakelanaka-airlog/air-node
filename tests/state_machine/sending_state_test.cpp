@@ -30,6 +30,11 @@ namespace
             return result;
         }
 
+        bool publishCalibrationResult(const CalibrationResult&) override
+        {
+            return true;
+        }
+
         int publishCount = 0;
         bool publishResult = true;
         Measurement lastMeasurement{};
@@ -105,7 +110,8 @@ TEST(SendingStateTest, ProcessPublishesMeasurement)
     FixedClock clock;
     NullLogger logger;
     FakeMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(Measurement{1738156800000ULL, 404, 25.0f, 50.0f});
 
     node.process();
@@ -125,7 +131,8 @@ TEST(SendingStateTest, ProcessTransitionsToIdleOnPublishSuccess)
     NullLogger logger;
     FakeMeasurementStore store;
     publisher.publishResult = true;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
 
     node.process();
 
@@ -140,7 +147,8 @@ TEST(SendingStateTest, ProcessTransitionsToErrorOnPublishFailure)
     NullLogger logger;
     FakeMeasurementStore store;
     publisher.publishResult = false;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
 
     node.process();
 
@@ -155,7 +163,8 @@ TEST(SendingStateTest, ProcessEnqueuesMeasurementInStoreOnPublishFailure)
     NullLogger logger;
     FakeMeasurementStore store;
     publisher.publishResult = false;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(Measurement{1738156800000ULL, 404, 25.0f, 50.0f});
 
     node.process();
@@ -173,7 +182,8 @@ TEST(SendingStateTest, ProcessLogsErrorWhenStoreIsFullBeforeEnqueueingOnPublishF
     FakeMeasurementStore store;
     publisher.publishResult = false;
     store.isFullResult = true;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(Measurement{1738156800000ULL, 404, 25.0f, 50.0f});
 
     node.process();
@@ -191,7 +201,8 @@ TEST(SendingStateTest, ProcessDoesNotLogWhenStoreIsNotFullBeforeEnqueueingOnPubl
     FakeMeasurementStore store;
     publisher.publishResult = false;
     store.isFullResult = false;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(Measurement{1738156800000ULL, 404, 25.0f, 50.0f});
 
     node.process();
@@ -207,7 +218,8 @@ TEST(SendingStateTest, ProcessDoesNotEnqueueWhenPublishSucceeds)
     NullLogger logger;
     FakeMeasurementStore store;
     publisher.publishResult = true;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(Measurement{1738156800000ULL, 404, 25.0f, 50.0f});
 
     node.process();
@@ -230,7 +242,8 @@ TEST(SendingStateTest, ProcessDrainsBacklogOnPublishSuccess)
     store.items.push_back(backlog2);
 
     const Measurement live{3000, 300, 22.0f, 42.0f};
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(live);
 
     node.process();
@@ -261,7 +274,8 @@ TEST(SendingStateTest, ProcessStopsDrainingBacklogOnFirstDrainFailure)
     publisher.publishResultsQueue = {true, false};
 
     const Measurement live{3000, 300, 22.0f, 42.0f};
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(live);
 
     node.process();
@@ -290,7 +304,9 @@ TEST(SendingStateTest, ProcessLogsErrorWhenBacklogDrainStopsEarly)
     // Live publish succeeds, but the backlog publish fails.
     publisher.publishResultsQueue = {true, false};
 
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(Measurement{3000, 300, 22.0f, 42.0f});
 
     node.process();
@@ -313,7 +329,8 @@ TEST(SendingStateTest, ProcessDoesNotDrainBacklogWhenLivePublishFails)
     publisher.publishResult = false;
 
     const Measurement live{3000, 300, 22.0f, 42.0f};
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
     node.setMeasurement(live);
 
     node.process();
@@ -332,7 +349,8 @@ TEST(SendingStateTest, EnterLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     FakeMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
 
     SendingState::getInstance().enter(node);
 
@@ -347,7 +365,8 @@ TEST(SendingStateTest, ExitLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     FakeMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, SendingState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, SendingState::getInstance());
 
     SendingState::getInstance().exit(node);
 

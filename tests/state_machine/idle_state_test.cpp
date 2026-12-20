@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "CalibratingState.h"
 #include "IdleState.h"
 #include "Node.h"
 #include "ReadingState.h"
@@ -9,6 +10,21 @@
 
 namespace
 {
+    class FakeCommandSource : public CommandSource
+    {
+    public:
+        std::optional<CalibrationRequest> takeCalibrationRequest() override
+        {
+            ++takeCount;
+            auto request = pending;
+            pending.reset();
+            return request;
+        }
+
+        std::optional<CalibrationRequest> pending;
+        int takeCount = 0;
+    };
+
     class FakeSensor : public Sensor
     {
     public:
@@ -36,6 +52,16 @@ namespace
         bool setTemperatureOffset(float) override
         {
             return true;
+        }
+
+        bool setSensorAltitude(uint16_t) override
+        {
+            return true;
+        }
+
+        bool performForcedRecalibration(uint16_t, int16_t&) override
+        {
+            return false;
         }
 
         int isDataReadyCount = 0;
@@ -67,7 +93,8 @@ TEST(IdleStateTest, ProcessChecksDataReady)
     FixedClock clock;
     NullLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
 
     node.process();
 
@@ -83,7 +110,8 @@ TEST(IdleStateTest, ProcessTransitionsToReadingWhenDataIsReadyOnFirstEverCheck)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = true;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
 
     node.process();
 
@@ -99,7 +127,8 @@ TEST(IdleStateTest, ProcessStaysInIdleWhileSensorIsStillSettling)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = true;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
     node.setLastRestartTime(clock.currentTime - 300000ULL); // 5 minutes ago
 
     node.process();
@@ -116,7 +145,8 @@ TEST(IdleStateTest, ProcessTransitionsToReadingOnceSensorHasSettled)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = true;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
     node.setLastRestartTime(clock.currentTime - 660000ULL); // 11 minutes ago
 
     node.process();
@@ -132,7 +162,8 @@ TEST(IdleStateTest, ProcessStaysInIdleWhenClockStepsBackward)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = true;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
     node.setLastRestartTime(5000000ULL);
     clock.currentTime = 4000000ULL; // clock stepped backward, e.g. an SNTP resync correction
 
@@ -149,7 +180,8 @@ TEST(IdleStateTest, ProcessResetsLastRestartTimeToNowWhenClockStepsBackward)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = true;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
     node.setLastRestartTime(5000000ULL);
     clock.currentTime = 4000000ULL;
 
@@ -166,7 +198,8 @@ TEST(IdleStateTest, ProcessTransitionsToReadingAfterFullSettlingDelayFollowingCl
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = true;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
     node.setLastRestartTime(5000000ULL);
     clock.currentTime = 4000000ULL; // clock steps backward, absorbed without transitioning
     node.process();
@@ -185,7 +218,8 @@ TEST(IdleStateTest, ProcessStaysInIdleWhenDataIsNotReady)
     NullLogger logger;
     NullMeasurementStore store;
     sensor.isDataReadyResult = false;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
 
     node.process();
 
@@ -199,7 +233,8 @@ TEST(IdleStateTest, EnterLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
 
     IdleState::getInstance().enter(node);
 
@@ -214,10 +249,111 @@ TEST(IdleStateTest, ExitLogsInfo)
     FixedClock clock;
     FakeLogger logger;
     NullMeasurementStore store;
-    Node node(sensor, publisher, clock, logger, store, IdleState::getInstance());
+    NullCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
 
     IdleState::getInstance().exit(node);
 
     EXPECT_EQ(logger.infoCount, 1);
     EXPECT_FALSE(logger.lastInfoMessage.empty());
+}
+
+namespace
+{
+    // FRC requires > 3 minutes of periodic measurement (datasheet 3.7.1).
+    constexpr uint64_t kNow = 2000000000000ULL;
+    constexpr uint64_t kThreeMinutesMs = 3 * 60 * 1000;
+}
+
+TEST(IdleStateTest, ProcessTransitionsToCalibratingWhenRequestedAfterSensorRanThreeMinutes)
+{
+    FakeSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    clock.currentTime = kNow;
+    NullLogger logger;
+    NullMeasurementStore store;
+    FakeCommandSource commandSource;
+    commandSource.pending = CalibrationRequest{430};
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
+    node.setLastRestartTime(kNow - kThreeMinutesMs);
+
+    node.process();
+
+    EXPECT_EQ(node.getState(), &CalibratingState::getInstance());
+    EXPECT_EQ(node.getCalibrationRequest().targetCo2Ppm, 430);
+}
+
+TEST(IdleStateTest, CalibrationTakesPrecedenceOverReadyMeasurement)
+{
+    FakeSensor sensor;
+    sensor.isDataReadyResult = true;
+    NullPublisher publisher;
+    FixedClock clock;
+    clock.currentTime = kNow;
+    NullLogger logger;
+    NullMeasurementStore store;
+    FakeCommandSource commandSource;
+    commandSource.pending = CalibrationRequest{425};
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
+
+    node.process();
+
+    EXPECT_EQ(node.getState(), &CalibratingState::getInstance());
+}
+
+TEST(IdleStateTest, ProcessLeavesCalibrationRequestPendingWhileSensorRanLessThanThreeMinutes)
+{
+    FakeSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    clock.currentTime = kNow;
+    NullLogger logger;
+    NullMeasurementStore store;
+    FakeCommandSource commandSource;
+    commandSource.pending = CalibrationRequest{425};
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
+    node.setLastRestartTime(kNow - kThreeMinutesMs + 1);
+
+    node.process();
+
+    EXPECT_EQ(node.getState(), &IdleState::getInstance());
+    EXPECT_EQ(commandSource.takeCount, 0);
+    EXPECT_TRUE(commandSource.pending.has_value());
+}
+
+TEST(IdleStateTest, ProcessDoesNotTakeCalibrationRequestWhenClockSteppedBackward)
+{
+    FakeSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    clock.currentTime = kNow;
+    NullLogger logger;
+    NullMeasurementStore store;
+    FakeCommandSource commandSource;
+    commandSource.pending = CalibrationRequest{425};
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
+    node.setLastRestartTime(kNow + 1);
+
+    node.process();
+
+    EXPECT_EQ(node.getState(), &IdleState::getInstance());
+    EXPECT_EQ(commandSource.takeCount, 0);
+}
+
+TEST(IdleStateTest, ProcessStaysInIdleWithoutCalibrationRequest)
+{
+    FakeSensor sensor;
+    NullPublisher publisher;
+    FixedClock clock;
+    clock.currentTime = kNow;
+    NullLogger logger;
+    NullMeasurementStore store;
+    FakeCommandSource commandSource;
+    Node node(sensor, publisher, clock, logger, store, commandSource, IdleState::getInstance());
+
+    node.process();
+
+    EXPECT_EQ(node.getState(), &IdleState::getInstance());
+    EXPECT_EQ(commandSource.takeCount, 1);
 }

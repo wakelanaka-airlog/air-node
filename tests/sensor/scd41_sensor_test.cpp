@@ -356,3 +356,178 @@ TEST(Scd41SensorTest, SetTemperatureOffsetReturnsFalseOnFailedWrite)
 
     EXPECT_FALSE(sensor.setTemperatureOffset(0.f));
 }
+
+TEST(Scd41SensorTest, SetSensorAltitudeSendsCorrectCommand)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    Scd41Sensor sensor(bus, delay);
+
+    sensor.setSensorAltitude(0);
+
+    EXPECT_EQ(bus.writeCount, 1);
+    EXPECT_EQ(bus.lastWriteAddress, Scd41Sensor::i2cAddress);
+    ASSERT_EQ(bus.lastWriteData.size(), 5u);
+    EXPECT_EQ(bus.lastWriteData[0], 0x24);
+    EXPECT_EQ(bus.lastWriteData[1], 0x27);
+}
+
+TEST(Scd41SensorTest, SetSensorAltitudeEncodesValueAndCrcPerDatasheetExample)
+{
+    // Datasheet example (section 3.6.3): set altitude to 1950 m ->
+    // word 0x079e, CRC 0x09.
+    FakeI2cBus bus;
+    FakeDelay delay;
+    Scd41Sensor sensor(bus, delay);
+
+    sensor.setSensorAltitude(1950);
+
+    ASSERT_EQ(bus.lastWriteData.size(), 5u);
+    EXPECT_EQ(bus.lastWriteData[2], 0x07);
+    EXPECT_EQ(bus.lastWriteData[3], 0x9E);
+    EXPECT_EQ(bus.lastWriteData[4], 0x09);
+}
+
+TEST(Scd41SensorTest, SetSensorAltitudeDelaysAfterWriting)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    Scd41Sensor sensor(bus, delay);
+
+    sensor.setSensorAltitude(0);
+
+    EXPECT_EQ(delay.callCount, 1);
+    EXPECT_EQ(delay.lastMilliseconds, 1u);
+}
+
+TEST(Scd41SensorTest, SetSensorAltitudeReturnsTrueOnSuccessfulWrite)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.writeResult = true;
+    Scd41Sensor sensor(bus, delay);
+
+    EXPECT_TRUE(sensor.setSensorAltitude(0));
+}
+
+TEST(Scd41SensorTest, SetSensorAltitudeReturnsFalseOnFailedWrite)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.writeResult = false;
+    Scd41Sensor sensor(bus, delay);
+
+    EXPECT_FALSE(sensor.setSensorAltitude(0));
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationSendsCommandWithTargetAndCrc)
+{
+    // Datasheet example (section 3.7.1) writes word 0x01e0 / CRC 0xb4. The
+    // example labels it "490 ppm", but 0x01e0 is 480 ppm - and 0xb4 is the
+    // CRC of 0x01e0, so 480 is the consistent value.
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readData = makeFrame(0x7F, 0xCE);
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    sensor.performForcedRecalibration(480, correctionPpm);
+
+    EXPECT_EQ(bus.lastWriteAddress, Scd41Sensor::i2cAddress);
+    ASSERT_EQ(bus.lastWriteData.size(), 5u);
+    EXPECT_EQ(bus.lastWriteData[0], 0x36);
+    EXPECT_EQ(bus.lastWriteData[1], 0x2F);
+    EXPECT_EQ(bus.lastWriteData[2], 0x01);
+    EXPECT_EQ(bus.lastWriteData[3], 0xE0);
+    EXPECT_EQ(bus.lastWriteData[4], 0xB4);
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationWaitsCommandExecutionTimeBeforeReading)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readData = makeFrame(0x7F, 0xCE);
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    sensor.performForcedRecalibration(480, correctionPpm);
+
+    EXPECT_EQ(delay.callCount, 1);
+    EXPECT_EQ(delay.lastMilliseconds, 400u);
+    EXPECT_EQ(bus.readCount, 1);
+    EXPECT_EQ(bus.lastReadAddress, Scd41Sensor::i2cAddress);
+    EXPECT_EQ(bus.lastReadLength, 3u);
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationDecodesCorrectionPerDatasheetExample)
+{
+    // Datasheet example (section 3.7.1): response 0x7fce / CRC 0x7b -> -50 ppm.
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readData = makeFrame(0x7F, 0xCE);
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    EXPECT_TRUE(sensor.performForcedRecalibration(480, correctionPpm));
+
+    EXPECT_EQ(correctionPpm, -50);
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationDecodesPositiveCorrection)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readData = makeFrame(0x80, 0x1E); // 0x801e - 0x8000 = +30 ppm
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    EXPECT_TRUE(sensor.performForcedRecalibration(425, correctionPpm));
+
+    EXPECT_EQ(correctionPpm, 30);
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationFailsWhenSensorReportsFailure)
+{
+    // Datasheet: a response of 0xffff indicates the FRC failed.
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readData = makeFrame(0xFF, 0xFF);
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    EXPECT_FALSE(sensor.performForcedRecalibration(425, correctionPpm));
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationFailsOnCrcMismatch)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readData = {0x7F, 0xCE, 0x00};
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    EXPECT_FALSE(sensor.performForcedRecalibration(480, correctionPpm));
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationFailsAndDoesNotReadWhenWriteFails)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.writeResult = false;
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    EXPECT_FALSE(sensor.performForcedRecalibration(425, correctionPpm));
+    EXPECT_EQ(bus.readCount, 0);
+}
+
+TEST(Scd41SensorTest, PerformForcedRecalibrationFailsWhenReadFails)
+{
+    FakeI2cBus bus;
+    FakeDelay delay;
+    bus.readResult = false;
+    Scd41Sensor sensor(bus, delay);
+    int16_t correctionPpm = 0;
+
+    EXPECT_FALSE(sensor.performForcedRecalibration(425, correctionPpm));
+}
