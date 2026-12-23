@@ -67,7 +67,12 @@ extern "C" [[noreturn]] void app_main()
 
     static Esp32SntpClock clock(CONFIG_SNTP_SERVER, filteringLogger);
 
-    static Esp32I2cBus i2cBus{I2C_NUM_0, GPIO_NUM_21, GPIO_NUM_22, filteringLogger};
+    static_assert(CONFIG_NODE_I2C_SDA_GPIO != CONFIG_NODE_I2C_SCL_GPIO,
+                  "NODE_I2C_SDA_GPIO and NODE_I2C_SCL_GPIO must be different pins");
+    static Esp32I2cBus i2cBus{
+        I2C_NUM_0, static_cast<gpio_num_t>(CONFIG_NODE_I2C_SDA_GPIO),
+        static_cast<gpio_num_t>(CONFIG_NODE_I2C_SCL_GPIO), filteringLogger
+    };
     static Esp32Delay delay{};
     static Scd41Sensor scd41Sensor{i2cBus, delay};
 

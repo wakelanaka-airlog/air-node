@@ -32,19 +32,30 @@ ctest --test-dir cmake-build-debug
 
 ## Wiring
 
-The SCD41 connects to the ESP32 over I2C:
+The SCD41 connects to the node over I2C. Two boards are in use; the
+firmware picks the right pins from the chip it's built for
+(`idf.py set-target`):
 
-| SCD41 pin | ESP32 GPIO |
-|-----------|------------|
-| SDA       | GPIO21     |
-| SCL       | GPIO22     |
-| VDD       | 3V3        |
-| GND       | GND        |
+| SCD41 pin | ESP-WROOM-32E dev board (`esp32`) | Seeed Studio XIAO ESP32-C3 (`esp32c3`) |
+|-----------|-----------------------------------|----------------------------------------|
+| SDA       | GPIO21                            | D4 (GPIO6)                             |
+| SCL       | GPIO22                            | D5 (GPIO7)                             |
+| VDD / VIN | 3V3                               | 3V3                                    |
+| GND       | GND                               | GND                                    |
 
-GPIO21/22 are the conventional default I2C pins on ESP32 dev boards (e.g.
-most boards silkscreen them as `SDA`/`SCL` directly). Note that GPIO6-11 are
-*not* usable for anything — they're wired internally to the module's SPI
-flash and aren't broken out.
+The pins are `NODE_I2C_SDA_GPIO`/`NODE_I2C_SCL_GPIO` in `idf.py menuconfig`
+(`main/Kconfig.projbuild`) if a board is wired differently.
+
+- **ESP32:** GPIO21/22 are the conventional default I2C pins on ESP32 dev
+  boards (most silkscreen them as `SDA`/`SCL`). GPIO6-11 are *not* usable
+  for anything - they're wired internally to the module's SPI flash - and
+  GPIO34-39 are input-only.
+- **XIAO ESP32-C3:** D4/D5 are the board's I2C pins. Attach the U.FL Wi-Fi
+  antenna, otherwise reception is very weak. `sdkconfig.defaults.esp32c3`
+  puts the console on the board's USB port.
+- **Adafruit SCD-41 (STEMMA QT, product 5190):** has its own I2C pull-ups
+  and accepts 3-5 V on VIN; power it from 3V3 so SDA/SCL stay at 3.3 V.
+  STEMMA QT wire colours: red VIN, black GND, blue SDA, yellow SCL.
 
 ## Measurement behavior
 
@@ -167,6 +178,7 @@ To keep one persisted, gitignored config per node, override ESP-IDF's
 config-dependent) per node:
 
 ```sh
+idf.py -D SDKCONFIG=sdkconfig.living_room -B build.living_room set-target esp32   # or esp32c3 (XIAO), first time only
 idf.py -D SDKCONFIG=sdkconfig.living_room -B build.living_room menuconfig
 idf.py -D SDKCONFIG=sdkconfig.living_room -B build.living_room build
 idf.py -D SDKCONFIG=sdkconfig.living_room -B build.living_room -p <PORT> flash monitor

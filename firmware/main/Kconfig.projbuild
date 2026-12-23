@@ -51,6 +51,29 @@ menu "wakelanaka-airlog Node Configuration"
             to the sensor on every (re)start together with the temperature
             offset, so it never needs persist_settings (EEPROM wear).
 
+    config NODE_I2C_SDA_GPIO
+        int "GPIO the SCD41's SDA line is connected to"
+        range 0 21 if IDF_TARGET_ESP32C3
+        range 0 33
+        default 6 if IDF_TARGET_ESP32C3
+        default 21
+        help
+            Defaults follow the chip (idf.py set-target): GPIO21 on the
+            ESP32 (ESP-WROOM-32E dev board), GPIO6 = pin D4 on the Seeed
+            Studio XIAO ESP32-C3. On the ESP32, GPIO34-39 are input-only
+            and GPIO6-11 belong to the flash, so don't use them.
+
+    config NODE_I2C_SCL_GPIO
+        int "GPIO the SCD41's SCL line is connected to"
+        range 0 21 if IDF_TARGET_ESP32C3
+        range 0 33
+        default 7 if IDF_TARGET_ESP32C3
+        default 22
+        help
+            Defaults follow the chip (idf.py set-target): GPIO22 on the
+            ESP32 (ESP-WROOM-32E dev board), GPIO7 = pin D5 on the Seeed
+            Studio XIAO ESP32-C3. Must differ from NODE_I2C_SDA_GPIO.
+
     config SNTP_SERVER
         string "SNTP server for time sync"
         default "ntp.metas.ch"
